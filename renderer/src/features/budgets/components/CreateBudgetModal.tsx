@@ -231,7 +231,7 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
   const showDropdown = (index: number) => {
     setActiveRowIndex(index);
     updateDropdownPosition(index);
-    setShowDropdowns(prev => ({ ...prev, [index]: true }));
+    setShowDropdowns({ [index]: true });
   };
 
   const onInvalid = (errors: any) => {
@@ -272,6 +272,8 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
     if (activeRowIndex === null) return;
     if (!showDropdowns[activeRowIndex]) return;
 
+    let cancelled = false;
+
     const searchTerm = searchTerms[activeRowIndex] || '';
     const priceSort = priceSorts[activeRowIndex] ?? null;
     const sortBy: 'default' | 'price_asc' | 'price_desc' =
@@ -279,23 +281,15 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
 
     const fetchProducts = async () => {
       try {
-        setLoadingProducts(true);
         const response = await window.api.getProductsPaginated(1, 50, searchTerm, sortBy);
-        setProducts(response.data.filter((p: Product) => p.active === true));
+        if (!cancelled) setProducts(response.data.filter((p: Product) => p.active === true));
       } catch (err) {
-        console.error('Error searching products:', err);
-      } finally {
-        setLoadingProducts(false);
+        if (!cancelled) console.error('Error searching products:', err);
       }
     };
 
-    if (searchTerm === '' && priceSort === null) {
-      fetchProducts();
-      return;
-    }
-
-    const timer = setTimeout(fetchProducts, 300);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(fetchProducts, searchTerm === '' && priceSort === null ? 0 : 300);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [
     activeRowIndex,
     activeRowIndex !== null ? showDropdowns[activeRowIndex] : false,
@@ -403,27 +397,17 @@ export const CreateBudgetModal: React.FC<CreateBudgetModalProps> = ({
   // Remover item
   const removeBudgetItem = (index: number) => {
     setBudgetItems(prev => prev.filter((_, i) => i !== index));
-    setSearchTerms(prev => {
-      const newTerms = { ...prev };
-      delete newTerms[index];
-      return newTerms;
-    });
-    setShowDropdowns(prev => {
-      const newDropdowns = { ...prev };
-      delete newDropdowns[index];
-      return newDropdowns;
-    });
-    setDropdownPositions(prev => {
-      const newPositions = { ...prev };
-      delete newPositions[index];
-      return newPositions;
-    });
-    setPriceSorts(prev => {
-      const next = { ...prev };
-      delete next[index];
-      return next;
-    });
-    if (activeRowIndex === index) setActiveRowIndex(null);
+    const shiftRows = <T,>(rows: Record<number, T>): Record<number, T> =>
+      Object.fromEntries(Object.entries(rows)
+        .map(([key, value]) => [Number(key), value] as const)
+        .filter(([row]) => row !== index)
+        .map(([row, value]) => [row > index ? row - 1 : row, value]));
+    setSearchTerms(shiftRows);
+    setSelectedCategory(shiftRows);
+    setPriceSorts(shiftRows);
+    setShowDropdowns({});
+    setDropdownPositions({});
+    setActiveRowIndex(null);
   };
 
   // Actualizar item específico
